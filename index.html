@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NEON RUSH X</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;background:#050510;color:white;
+ font-family:Arial;text-align:center;
+}
+header{padding:22px;background:#101025}
+.logo{font-size:30px;font-weight:900;color:#00f5ff;
+ text-shadow:0 0 20px #00f5ff}
+.hero{padding:15px}
+h1{font-size:36px;color:#ff38df;
+ text-shadow:0 0 20px #ff38df}
+.game{
+ max-width:400px;margin:15px auto;padding:12px;
+ background:#101025;border:2px solid #843cff;
+ border-radius:18px;box-shadow:0 0 25px #762bff66;
+}
+canvas{width:100%;display:block;background:#080817;
+ border-radius:10px}
+.score{padding:15px;color:#00f5ff;font-size:19px}
+button{
+ background:linear-gradient(90deg,#8d27ff,#ed26d5);
+ border:0;color:white;padding:13px 20px;
+ border-radius:10px;font-weight:bold;margin:7px;
+ cursor:pointer;font-size:15px;
+}
+.controls button{background:#202044;border:1px solid #00f5ff;width:105px}
+#message{color:#00f5ff;min-height:24px}
+footer{padding:20px;color:#777}
+</style>
+</head>
+<body>
+
+<header>
+ <div class="logo">⚡ NEON RUSH X ⚡</div>
+ <p>THE ULTIMATE ARCADE GAME</p>
+</header>
+
+<section class="hero">
+ <h1>ARE YOU READY?</h1>
+ <p>DODGE THE BLOCKS AND SURVIVE!</p>
+
+ <div class="game">
+  <div class="score">
+   SCORE: <span id="score">0</span>
+   <br><br>
+   BEST: <span id="best">0</span>
+  </div>
+
+  <canvas id="game" width="360" height="480"></canvas>
+
+  <button onclick="startGame()">▶ PLAY GAME</button>
+  <button onclick="toggleMusic()" id="musicBtn">♫ MUSIC ON</button>
+
+  <div class="controls">
+   <button id="left">⬅ LEFT</button>
+   <button id="right">RIGHT ➡</button>
+  </div>
+
+  <h3 id="message">PRESS PLAY TO START</h3>
+ </div>
+</section>
+
+<footer>© 2026 NEON RUSH X</footer>
+
+<script>
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+
+let player={x:165,y:420,w:30,h:30};
+let blocks=[];
+let score=0;
+let best=Number(localStorage.getItem("neonBest"))||0;
+let running=false;
+let direction=0;
+let frame=0;
+let musicOn=true;
+let audio=null;
+let musicTimer=null;
+let animation=null;
+
+document.getElementById("best").textContent=best;
+
+function initAudio(){
+ if(!audio){
+  audio=new(window.AudioContext||window.webkitAudioContext)();
+ }
+ if(audio.state==="suspended")audio.resume();
+}
+
+function tone(freq,duration,type="sine",volume=.04){
+ if(!audio)return;
+ const osc=audio.createOscillator();
+ const gain=audio.createGain();
+ osc.type=type;
+ osc.frequency.value=freq;
+ gain.gain.setValueAtTime(volume,audio.currentTime);
+ gain.gain.exponentialRampToValueAtTime(
+  .001,audio.currentTime+duration
+ );
+ osc.connect(gain);
+ gain.connect(audio.destination);
+ osc.start();
+ osc.stop(audio.currentTime+duration);
+}
+
+function startMusic(){
+ if(!musicOn||musicTimer)return;
+ const notes=[220,277,330,277,196,247,294,247];
+ let i=0;
+ musicTimer=setInterval(()=>{
+  if(!running||!musicOn)return;
+  tone(notes[i++%notes.length],.18,"triangle",.025);
+ },220);
+}
+
+function stopMusic(){
+ clearInterval(musicTimer);
+ musicTimer=null;
+}
+
+function toggleMusic(){
+ initAudio();
+ musicOn=!musicOn;
+ document.getElementById("musicBtn").textContent=
+ musicOn?"♫ MUSIC ON":"♫ MUSIC OFF";
+ if(!musicOn)stopMusic();
+ else if(running)startMusic();
+}
+
+function move(d){direction=d;}
+
+function bindControl(id,d){
+ const el=document.getElementById(id);
+ el.addEventListener("pointerdown",e=>{
+  e.preventDefault();
+  move(d);
+ });
+ ["pointerup","pointercancel","pointerleave"].forEach(ev=>{
+  el.addEventListener(ev,()=>move(0));
+ });
+}
+
+bindControl("left",-1);
+bindControl("right",1);
+
+document.addEventListener("keydown",e=>{
+ if(e.key==="ArrowLeft"||e.key.toLowerCase()==="a")direction=-1;
+ if(e.key==="ArrowRight"||e.key.toLowerCase()==="d")direction=1;
+});
+
+document.addEventListener("keyup",e=>{
+ if(["ArrowLeft","ArrowRight","a","d"].includes(e.key))direction=0;
+});
+
+function startGame(){
+ initAudio();
+ stopMusic();
+ cancelAnimationFrame(animation);
+
+ player.x=165;
+ blocks=[];
+ score=0;
+ frame=0;
+ direction=0;
+ running=true;
+
+ document.getElementById("score").textContent=0;
+ document.getElementById("message").textContent="🔥 SURVIVE!";
+
+ tone(600,.2);
+ startMusic();
+ loop();
+}
+
+function drawPlayer(){
+ ctx.shadowBlur=22;
+ ctx.shadowColor="#00f7ff";
+ ctx.fillStyle="#00f7ff";
+ ctx.fillRect(player.x,player.y,player.w,player.h);
+ ctx.fillStyle="white";
+ ctx.fillRect(player.x+11,player.y+6,8,5);
+ ctx.shadowBlur=0;
+}
+
+function drawBlocks(){
+ blocks.forEach(b=>{
+  ctx.shadowBlur=15;
+  ctx.shadowColor="#ff236c";
+  ctx.fillStyle="#ff236c";
+  ctx.fillRect(b.x,b.y,b.w,b.h);
+ });
+ ctx.shadowBlur=0;
+}
+
+function loop(){
+ if(!running)return;
+
+ ctx.clearRect(0,0,360,480);
+
+ // Neon background
+ ctx.strokeStyle="#171733";
+ for(let x=0;x<360;x+=30){
+  ctx.beginPath();
+  ctx.moveTo(x,0);
+  ctx.lineTo(x,480);
+  ctx.stroke();
+ }
+
+ for(let y=0;y<480;y+=30){
+  ctx.beginPath();
+  ctx.moveTo(0,y);
+  ctx.lineTo(360,y);
+  ctx.stroke();
+ }
+
+ player.x+=direction*5;
+ player.x=Math.max(0,Math.min(330,player.x));
+
+ frame++;
+
+ if(frame%35===0){
+  blocks.push({
+   x:Math.random()*325,
+   y:-30,
+   w:25+Math.random()*15,
+   h:25
+  });
+ }
+
+ blocks.forEach(b=>{
+  b.y+=3+Math.min(score/150,5);
+ });
+
+ drawPlayer();
+ drawBlocks();
+
+ for(let b of blocks){
+  if(player.x<b.x+b.w &&
+     player.x+player.w>b.x &&
+     player.y<b.y+b.h &&
+     player.y+player.h>b.y){
+    gameOver();
+    return;
+  }
+ }
+
+ blocks=blocks.filter(b=>b.y<500);
+
+ if(frame%10===0){
+  score++;
+  document.getElementById("score").textContent=score;
+ }
+
+ animation=requestAnimationFrame(loop);
+}
+
+function gameOver(){
+ running=false;
+ stopMusic();
+
+ tone(150,.5,"sawtooth",.08);
+
+ if(score>best){
+  best=score;
+  localStorage.setItem("neonBest",best);
+ }
+
+ document.getElementById("best").textContent=best;
+ document.getElementById("message").textContent=
+ "💀 GAME OVER! SCORE: "+score;
+
+ cancelAnimationFrame(animation);
+}
+
+</script>
+</body>
+</html>
